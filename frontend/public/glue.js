@@ -51,3 +51,21 @@ export async function get_recipe_image(id) {
     recipeId: id,
   });
 }
+
+export async function import_from_url(url) {
+  return await invoke("import_from_url", { url: url });
+}
+
+export async function quit_app() {
+  return await invoke("quit_app");
+}
+
+export async function backup_database() {
+  return await invoke("backup_database");
+}
+
+export async function find_recipes_by_ingredients(ingredient_ids) {
+  return await invoke("find_recipes_by_ingredients", {
+    ingredientIds: ingredient_ids,
+  });
+}

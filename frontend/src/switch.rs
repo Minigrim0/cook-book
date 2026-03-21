@@ -2,8 +2,8 @@ use yew::{html, Html};
 use yew_router::prelude::Switch;
 
 use super::pages::{
-    admin_pages, DefaultPage, IngredientsPage, LoaderPage, RecipeDetailsPage, RecipesPage,
-    TimerPage,
+    admin_pages, ConvertersPage, DefaultPage, FromIngredientsPage, IngredientsPage, LoaderPage,
+    RecipeDetailsPage, RecipesPage, TimerPage,
 };
 use super::routes::{AdminRoute, RecipeRoute, Route, ToolsRoute};
 use super::AppProps;
@@ -22,7 +22,7 @@ fn switch_recipe(route: RecipeRoute) -> Html {
     match route {
         RecipeRoute::RecipeRoot => html! { <RecipesPage /> },
         RecipeRoute::ByCuisine => html! { <DefaultPage /> },
-        RecipeRoute::FromIngredients => html! { <IngredientsPage /> },
+        RecipeRoute::FromIngredients => html! { <FromIngredientsPage /> },
         RecipeRoute::RecipeDetails { id } => html! { <RecipeDetailsPage recipe_id={id} /> },
     }
 }
@@ -59,7 +59,7 @@ pub fn switch(route: Route, props: AppProps) -> Html {
             timer_update_callback={props.timer_update_callback}
             timer_stop_callback={props.timer_stop_callback}
         /> },
-        Route::Converters => html! { <p>{"Converters"}</p> },
+        Route::Converters => html! { <ConvertersPage /> },
         Route::NotFound => {
             html! { <div class="position-absolute top-50 start-50 translate-middle"><h1>{"Not found"}</h1></div> }
         }

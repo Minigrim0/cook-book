@@ -2,7 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use log::info;
-use tauri::{Manager, SystemTray, SystemTrayEvent};
+use tauri::Manager;
+use tauri::tray::{TrayIconBuilder, TrayIconEvent, MouseButton, MouseButtonState};
 use simplelog::{Config, LevelFilter, SimpleLogger};
 use std::error::Error;
 use models::SharedDatabasePool;
@@ -16,8 +17,6 @@ mod parser;
 mod tests;
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let tray = SystemTray::new();
-
     let _ = SimpleLogger::init(LevelFilter::Info, Config::default());
     info!("Starting Cook Book");
 
@@ -26,29 +25,45 @@ fn main() -> Result<(), Box<dyn Error>> {
         .expect("Failed to create pool"));
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(db_pool)
-        .on_window_event(|event| match event.event() {
-            tauri::WindowEvent::CloseRequested { api, .. } => {
-                event.window().hide().unwrap();
+        .setup(|app| {
+            let app_handle = app.handle().clone();
+            TrayIconBuilder::new()
+                .icon(app.default_window_icon().unwrap().clone())
+                .on_tray_icon_event(move |_tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        if let Some(window) = app_handle.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                })
+                .build(app)?;
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let _ = window.hide();
                 api.prevent_close();
             }
-            _ => {}
-        })
-        .system_tray(tray)
-        .on_system_tray_event(|app, event| match event {
-            SystemTrayEvent::LeftClick { .. } => {
-                let window = app.get_window("main").unwrap();
-                window.show().unwrap();
-            }
-            _ => (),
         })
         .invoke_handler(tauri::generate_handler![
             commands::load_path,
+            commands::import_from_url,
             commands::recipe_meta,
             commands::filter_recipes,
             commands::load_recipe,
+            commands::find_recipes_by_ingredients,
             commands::filter_ingredients,
             commands::reset_database,
+            commands::quit_app,
+            commands::backup_database,
             commands::get_job_status,
             commands::get_recipe_image,
         ])

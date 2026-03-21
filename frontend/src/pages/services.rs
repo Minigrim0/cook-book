@@ -1,6 +1,6 @@
 use yew::Callback;
 use log::{error, trace};
-use models::{PaginatedIngredients, PaginatedRecipe, CompleteRecipe};
+use models::{PaginatedIngredients, PaginatedRecipe, CompleteRecipe, RecipeMatch};
 use wasm_bindgen_futures::spawn_local;
 
 use crate::glue;
@@ -51,6 +51,35 @@ pub fn load_recipe(recipe_id: i32, callback: Callback<Result<CompleteRecipe, Str
                 error!("Error calling load_recipe: {:?}", e);
                 callback.emit(Err(serde_wasm_bindgen::from_value(e).unwrap()));
             }
+        }
+    });
+}
+
+/// Spawns a future on the yew runtime to search ingredients (small limit, for typeahead)
+pub fn search_ingredients(pattern: String, callback: Callback<Result<PaginatedIngredients, String>>) {
+    spawn_local(async move {
+        match glue::filter_ingredients(pattern, 8, 0).await {
+            Ok(response) => {
+                let data: Result<PaginatedIngredients, String> = serde_wasm_bindgen::from_value(response)
+                    .map_err(|e| format!("Conversion error: {}", e));
+                callback.emit(data);
+            }
+            Err(e) => callback.emit(Err(serde_wasm_bindgen::from_value(e).unwrap())),
+        }
+    });
+}
+
+/// Spawns a future on the yew runtime to find recipes matching a set of ingredient IDs
+pub fn find_recipes_by_ingredients(ingredient_ids: Vec<i32>, callback: Callback<Result<Vec<RecipeMatch>, String>>) {
+    spawn_local(async move {
+        let js_ids = serde_wasm_bindgen::to_value(&ingredient_ids).unwrap();
+        match glue::find_recipes_by_ingredients(js_ids).await {
+            Ok(response) => {
+                let data: Result<Vec<RecipeMatch>, String> = serde_wasm_bindgen::from_value(response)
+                    .map_err(|e| format!("Conversion error: {}", e));
+                callback.emit(data);
+            }
+            Err(e) => callback.emit(Err(serde_wasm_bindgen::from_value(e).unwrap())),
         }
     });
 }

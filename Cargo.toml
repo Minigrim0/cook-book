@@ -1,3 +1,6 @@
 [workspace]
 resolver = "2"
 members = ["frontend", "models", "src-tauri"]
+
+[patch.crates-io]
+implicit-clone = { path = "patches/implicit-clone" }

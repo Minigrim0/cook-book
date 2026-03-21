@@ -1,4 +1,4 @@
-use log::error;
+use log::{error, info};
 use serde_wasm_bindgen;
 use wasm_bindgen_futures::spawn_local;
 use yew::Callback;
@@ -6,7 +6,7 @@ use yew::{classes, html, Component, Context, Html};
 use yew_router::prelude::Link;
 
 use crate::routes::{AdminRoute, RecipeRoute, ToolsRoute};
-use crate::{get_recipe_meta, reset_database};
+use crate::{get_recipe_meta, reset_database, quit_app, backup_database};
 use models::RecipeMeta;
 
 pub struct SidebarComponent {
@@ -32,6 +32,9 @@ pub enum Msg {
     LoadRecipeMeta,
     RecipeMetaLoaded(Result<RecipeMeta, String>),
     ResetDatabase,
+    QuitApp,
+    BackupDatabase,
+    BackupDone(Result<String, String>),
 }
 
 impl Component for SidebarComponent {
@@ -68,11 +71,36 @@ impl Component for SidebarComponent {
                 });
                 true
             }
+            Msg::QuitApp => {
+                spawn_local(async move {
+                    let _ = quit_app().await;
+                });
+                false
+            }
+            Msg::BackupDatabase => {
+                let cb = ctx.link().callback(Msg::BackupDone);
+                spawn_local(async move {
+                    match backup_database().await {
+                        Ok(v) => cb.emit(Ok(serde_wasm_bindgen::from_value(v).unwrap_or_default())),
+                        Err(e) => cb.emit(Err(serde_wasm_bindgen::from_value(e).unwrap_or_default())),
+                    }
+                });
+                false
+            }
+            Msg::BackupDone(result) => {
+                match result {
+                    Ok(path) => info!("Database backed up to: {}", path),
+                    Err(e) => error!("Backup failed: {}", e),
+                }
+                false
+            }
         }
     }
 
     fn view(&self, ctx: &Context<Self>) -> Html {
         let reset_database_cb = ctx.link().callback(|_| Msg::ResetDatabase);
+        let quit_cb = ctx.link().callback(|_| Msg::QuitApp);
+        let backup_cb = ctx.link().callback(|_| Msg::BackupDatabase);
 
         html! {
             <div class="offcanvas offcanvas-start" tabindex="-1" id="offcanvasExample" aria-labelledby="offcanvasExampleLabel">
@@ -156,13 +184,10 @@ impl Component for SidebarComponent {
                             <div id="AccordionCategories" class={classes!("accordion-collapse", "collapse")} aria-labelledby="AccordionCategoriesHeading" data-bs-parent="#SideBarMenuAccorion">
                                 <div class="accordion-body">
                                     <div class={classes!("list-group", "list-group-flush")}>
-                                        <button class={classes!("link", "list-group-item", "list-group-item-action")}>
-                                            <i class="bi bi-sliders me-2"></i>{"application settings"}
-                                        </button>
-                                        <button class={classes!("link", "list-group-item", "list-group-item-action")}>
+                                        <button class={classes!("link", "list-group-item", "list-group-item-action")} onclick={backup_cb}>
                                             <i class="bi bi-cloud-arrow-up me-2"></i>{"backup database"}
                                         </button>
-                                        <button class={classes!("link", "list-group-item", "list-group-item-action", "link-danger")}>
+                                        <button class={classes!("link", "list-group-item", "list-group-item-action", "link-danger")} onclick={quit_cb}>
                                             <i class="bi bi-power me-2"></i>{"quit"}
                                         </button>
                                         <button class={classes!("link", "list-group-item", "list-group-item-action", "link-danger")} onclick={reset_database_cb}>

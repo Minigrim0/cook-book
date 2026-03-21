@@ -170,8 +170,8 @@ impl Component for AdminIngredientList {
                     previous_callback={previous_cb.clone()}
                     next_callback={next_cb.clone()}
                     number_callback={button_cb.clone()}
-                    current_page={self.current_page}
-                    num_pages={self.num_pages}
+                    current_page={self.current_page as i32}
+                    num_pages={(self.total_ingredients / ITEMS_PER_PAGE + 1) as i32}
                 />
             </div>
         }

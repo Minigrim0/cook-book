@@ -10,6 +10,7 @@ mod pages;
 mod routes;
 mod timer;
 mod switch;
+pub mod units;
 
 mod glue;
 use glue::*;

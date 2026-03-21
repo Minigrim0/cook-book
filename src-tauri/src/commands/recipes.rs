@@ -3,7 +3,7 @@ use tauri;
 use base64::engine::general_purpose::STANDARD;
 use base64::engine::Engine;
 
-use models::{CompleteRecipe, PaginatedRecipe, RecipeMeta};
+use models::{CompleteRecipe, PaginatedRecipe, RecipeMeta, RecipeMatch};
 use models::SharedDatabasePool;
 
 #[tauri::command]
@@ -31,6 +31,16 @@ pub fn get_recipe_image(state: tauri::State<SharedDatabasePool>, recipe_id: i32)
 }
 
 
+
+#[tauri::command]
+/// Returns up to 50 recipes ranked by how many of the given ingredient IDs they use.
+pub fn find_recipes_by_ingredients(
+    state: tauri::State<SharedDatabasePool>,
+    ingredient_ids: Vec<i32>,
+) -> Result<Vec<RecipeMatch>, String> {
+    info!("Finding recipes by ingredients: {:?}", ingredient_ids);
+    models::database::loadables::find_recipes_by_ingredients(&ingredient_ids, &state)
+}
 
 /// Filters the recipes on their name, given a pattern. This command also supports pagination
 #[tauri::command]
