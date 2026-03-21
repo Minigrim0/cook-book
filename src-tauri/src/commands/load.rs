@@ -1,4 +1,5 @@
 use tauri;
+use tauri_plugin_dialog::DialogExt;
 use log::{info, warn};
 
 use models::insertables::{NewJob, DBWrapped};
@@ -8,7 +9,7 @@ use crate::loader;
 use models::SharedDatabasePool;
 
 #[tauri::command]
-pub fn load_path(state: tauri::State<SharedDatabasePool>) -> Option<i32> {
+pub fn load_path(app: tauri::AppHandle, state: tauri::State<SharedDatabasePool>) -> Option<i32> {
     info!("Invoking dialog to load a folder");
     let db_pool = state.inner().clone();
 
@@ -22,8 +23,16 @@ pub fn load_path(state: tauri::State<SharedDatabasePool>) -> Option<i32> {
     };
     let job_id = job.save(&db_pool).ok();
 
-    tauri::api::dialog::FileDialogBuilder::new().pick_folder(move |folder| match folder {
-        Some(folder) => {
+    app.dialog().file().pick_folder(move |folder| match folder {
+        Some(folder_path) => {
+            let path = match folder_path.into_path() {
+                Ok(p) => p,
+                Err(e) => {
+                    warn!("Invalid folder path: {}", e);
+                    return;
+                }
+            };
+
             // Update job status
             if let Some(id) = job_id {
                 let job = job::get_job(id, &db_pool).ok();
@@ -35,7 +44,7 @@ pub fn load_path(state: tauri::State<SharedDatabasePool>) -> Option<i32> {
                 }
             }
 
-            loader::load_folder(folder, job_id, db_pool);
+            loader::load_folder(path, job_id, db_pool);
         }
         None => warn!("Canceled folder loading"),
     });

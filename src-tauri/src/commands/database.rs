@@ -1,9 +1,8 @@
 use diesel::RunQueryDsl;
 use log::{info, error};
 
-use models::database::get_connection;
-
-use tauri;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use models::SharedDatabasePool;
 
 #[tauri::command]
 /// Quit the application.
@@ -40,49 +39,40 @@ pub fn backup_database() -> Result<String, String> {
 }
 
 #[tauri::command]
-pub fn reset_database(window: tauri::Window) -> Result<(), String> {
+pub fn reset_database(app: tauri::AppHandle, state: tauri::State<SharedDatabasePool>) -> Result<(), String> {
     info!("Asking confirmation to reset the database");
-    tauri::api::dialog::confirm(Some(&window), "Reset database", "Are you sure you want to reset the database?", |ans| {
-        if ans {
-            info!("Resetting database");
-            let conn = &mut match get_connection() {
-                Ok(conn) => conn,
-                Err(e) => {
-                    error!("Failed to get database connection: {}", e);
-                    return;
-                }
-            };
+    let pool = state.inner().clone();
 
-            if let Err(e) = diesel::sql_query("DELETE FROM recipe_ingredient;")
-                .execute(conn) {
-                    error!("Failed to delete recipe_ingredient: {}", e);
-                    return;
+    app.dialog()
+        .message("Are you sure you want to reset the database?")
+        .title("Reset database")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancel)
+        .show(move |answer| {
+            if answer {
+                info!("Resetting database");
+                let conn = &mut match pool.get() {
+                    Ok(conn) => conn,
+                    Err(e) => {
+                        error!("Failed to get database connection: {}", e);
+                        return;
+                    }
+                };
+
+                let tables = ["recipe_ingredient", "step", "ingredient", "recipe", "image_blobs"];
+                for table in &tables {
+                    if let Err(e) = diesel::sql_query(format!("DELETE FROM {};", table))
+                        .execute(conn)
+                    {
+                        error!("Failed to delete from {}: {}", table, e);
+                        return;
+                    }
+                }
+                info!("Database reset");
+            } else {
+                info!("Database reset cancelled");
             }
-            if let Err(e) = diesel::sql_query("DELETE FROM step;")
-                .execute(conn) {
-                    error!("Failed to delete step: {}", e);
-                    return;
-            }
-            if let Err(e) = diesel::sql_query("DELETE FROM ingredient;")
-                .execute(conn) {
-                    error!("Failed to delete ingredient: {}", e);
-                    return;
-            }
-            if let Err(e) = diesel::sql_query("DELETE FROM recipe;")
-                .execute(conn) {
-                    error!("Failed to delete recipe: {}", e);
-                    return;
-            }
-            if let Err(e) = diesel::sql_query("DELETE FROM image_blobs;")
-                .execute(conn) {
-                    error!("Failed to delete image_blobs: {}", e);
-                    return;
-            }
-            info!("Database reset");
-        } else {
-            info!("Database reset cancelled");
-        }
-    });
+        });
 
     Ok(())
 }
