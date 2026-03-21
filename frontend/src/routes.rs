@@ -45,6 +45,8 @@ pub enum RecipeRoute {
     FromIngredients,
     #[at("/recipe/:id/details")]
     RecipeDetails { id: i32 },
+    #[at("/recipe/ingredients")]
+    IngeredientsList,
 }
 
 #[derive(Clone, Routable, PartialEq)]

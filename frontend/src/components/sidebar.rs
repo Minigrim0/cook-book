@@ -6,7 +6,7 @@ use yew::{classes, html, Component, Context, Html};
 use yew_router::prelude::Link;
 
 use crate::routes::{AdminRoute, RecipeRoute, ToolsRoute};
-use crate::{get_recipe_meta, reset_database, quit_app, backup_database};
+use crate::{backup_database, get_recipe_meta, quit_app, reset_database};
 use models::RecipeMeta;
 
 pub struct SidebarComponent {
@@ -22,7 +22,9 @@ fn load_meta(callback: Callback<Result<RecipeMeta, String>>) {
                 callback.emit(meta);
             }
             Err(e) => {
-                callback.emit(Err(serde_wasm_bindgen::from_value(e).unwrap()));
+                callback.emit(Err(
+                    serde_wasm_bindgen::from_value(e).unwrap_or("blek".to_string())
+                ));
             }
         }
     });
@@ -82,7 +84,9 @@ impl Component for SidebarComponent {
                 spawn_local(async move {
                     match backup_database().await {
                         Ok(v) => cb.emit(Ok(serde_wasm_bindgen::from_value(v).unwrap_or_default())),
-                        Err(e) => cb.emit(Err(serde_wasm_bindgen::from_value(e).unwrap_or_default())),
+                        Err(e) => {
+                            cb.emit(Err(serde_wasm_bindgen::from_value(e).unwrap_or_default()))
+                        }
                     }
                 });
                 false

@@ -1,9 +1,10 @@
 const invoke =
   window.__TAURI__ != undefined
-    ? window.__TAURI__.invoke
+    ? window.__TAURI__.core.invoke
     : (c, a = {}) => {
-        "null";
-      };
+      "null";
+    };
+
 
 export async function recipe_load_path() {
   return await invoke("load_path");

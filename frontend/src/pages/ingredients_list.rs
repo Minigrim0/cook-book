@@ -1,15 +1,16 @@
 use log::{error, info};
+use std::cmp::{max, min};
 use wasm_bindgen::JsCast;
-use std::cmp::{min, max};
-use web_sys::{EventTarget, HtmlInputElement, HtmlButtonElement};
+use web_sys::{EventTarget, HtmlButtonElement, HtmlInputElement};
 use yew::{classes, html, Component, Context, Html};
-use yew::{MouseEvent, InputEvent};
+use yew::{InputEvent, MouseEvent};
 
 use models::models::Ingredient;
 use models::PaginatedIngredients;
 
-use super::services::filter_ingredients;
+use crate::errors::RecipeError;
 
+use super::services::filter_ingredients;
 
 pub struct IngredientsPage {
     ingredients: Vec<Ingredient>,
@@ -21,7 +22,7 @@ pub struct IngredientsPage {
 
 pub enum Msg {
     LoadIngredients,
-    IngredientsLoaded(Result<PaginatedIngredients, String>),
+    IngredientsLoaded(Result<PaginatedIngredients, RecipeError>),
     PageUp,
     PageDown,
     GoToPage(MouseEvent),
@@ -50,18 +51,18 @@ impl Component for IngredientsPage {
                 let callback = ctx.link().callback(Msg::IngredientsLoaded);
                 filter_ingredients(self.pattern.clone(), self.current_page, callback);
                 false
-            },
+            }
             Msg::IngredientsLoaded(result) => {
                 match result {
                     Ok(ingredients) => {
                         self.ingredients = ingredients.0;
                         self.total_ingredients = ingredients.1 as i32;
                         self.num_pages = ingredients.2 as i32;
-                    },
+                    }
                     Err(e) => error!("An error occured: {}", e.to_string()),
                 }
                 true
-            },
+            }
             Msg::InputChanged(e) => {
                 let target: Option<EventTarget> = e.target();
                 let input = target.and_then(|t| t.dyn_into::<HtmlInputElement>().ok());
@@ -73,17 +74,17 @@ impl Component for IngredientsPage {
                 } else {
                     false
                 }
-            },
+            }
             Msg::PageUp => {
                 self.current_page = min(self.current_page + 1, self.num_pages - 1);
                 ctx.link().send_message(Msg::LoadIngredients);
                 true
-            },
+            }
             Msg::PageDown => {
                 self.current_page = max(self.current_page - 1, 0);
                 ctx.link().send_message(Msg::LoadIngredients);
                 true
-            },
+            }
             Msg::GoToPage(e) => {
                 let target: Option<EventTarget> = e.target();
                 let button = target.and_then(|t| t.dyn_into::<HtmlButtonElement>().ok());

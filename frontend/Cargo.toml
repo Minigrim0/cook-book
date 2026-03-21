@@ -18,3 +18,5 @@ yew-agent = "0.3.0"
 chrono = "0.4.38"
 gloo-timers = "0.3.0"
 indexmap = "2"
+thiserror = { version = "2.0.18", default-features = false }
+serde = { version = "1.0.228", default-features = false, features = ["derive"] }

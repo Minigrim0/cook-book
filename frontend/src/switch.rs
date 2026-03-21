@@ -24,6 +24,7 @@ fn switch_recipe(route: RecipeRoute) -> Html {
         RecipeRoute::ByCuisine => html! { <DefaultPage /> },
         RecipeRoute::FromIngredients => html! { <FromIngredientsPage /> },
         RecipeRoute::RecipeDetails { id } => html! { <RecipeDetailsPage recipe_id={id} /> },
+        RecipeRoute::IngeredientsList => html! { <IngredientsPage /> },
     }
 }
 

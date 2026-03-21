@@ -1,15 +1,14 @@
-use std::rc::Rc;
 use std::cell::RefCell;
+use std::rc::Rc;
 
-use log::info;
-use yew::{classes, function_component, html, Html, Properties, Callback};
+use yew::{classes, function_component, html, Callback, Html, Properties};
 use yew_router::history::Location;
 use yew_router::prelude::{use_location, Link};
 use yew_router::Routable;
 
-use crate::Route;
 use crate::components::ActiveTimersDropdown;
 use crate::timer::Timer;
+use crate::Route;
 
 #[derive(Properties, PartialEq)]
 pub struct Props {
@@ -36,7 +35,6 @@ fn active(route: Route, location: &Option<Location>) -> String {
 #[function_component]
 pub fn HeaderComponent(props: &Props) -> Html {
     let location: Option<Location> = if let Some(location) = use_location() {
-        info!("{:?}", location.path());
         Some(location)
     } else {
         None

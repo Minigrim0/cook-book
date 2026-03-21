@@ -11,6 +11,7 @@ use models::models::Recipe;
 use models::PaginatedRecipe;
 
 use crate::components::PaginatedNavbar;
+use crate::errors::RecipeError;
 use crate::routes::RecipeRoute;
 
 use super::services::{filter_recipes, get_recipe_image};
@@ -26,13 +27,13 @@ pub struct RecipesPage {
 
 pub enum Msg {
     LoadRecipes,
-    RecipesLoaded(Result<PaginatedRecipe, String>),
+    RecipesLoaded(Result<PaginatedRecipe, RecipeError>),
     PageUp,
     PageDown,
     GoToPage(MouseEvent),
     InputChanged(InputEvent),
     GetRecipeImage(i32),
-    RecipeImageLoaded((i32, Result<String, String>)),
+    RecipeImageLoaded((i32, Result<String, RecipeError>)),
 }
 
 impl Component for RecipesPage {
@@ -117,14 +118,12 @@ impl Component for RecipesPage {
                 let callback = ctx.link().callback(Msg::RecipeImageLoaded);
                 get_recipe_image(recipe_id, callback);
                 true
-            },
+            }
             Msg::RecipeImageLoaded((recipe_id, result)) => {
                 match result {
                     Ok(image) => {
-                        self.images.insert(
-                            recipe_id,
-                            format!("data:image/jpg;base64,{}", image)
-                        );
+                        self.images
+                            .insert(recipe_id, format!("data:image/jpg;base64,{}", image));
                     }
                     Err(e) => error!("An error occured: {}", e.to_string()),
                 }

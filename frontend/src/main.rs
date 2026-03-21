@@ -1,24 +1,25 @@
-use std::rc::Rc;
 use std::cell::RefCell;
+use std::rc::Rc;
 
+use gloo_timers::callback::Interval;
 use yew::prelude::*;
 use yew_router::prelude::*;
-use gloo_timers::callback::Interval;
 
 mod components;
+mod errors;
 mod pages;
 mod routes;
-mod timer;
 mod switch;
+mod timer;
 pub mod units;
 
 mod glue;
 use glue::*;
 
-use switch::switch;
-use timer::Timer;
 use components::{FooterComponent, HeaderComponent, SidebarComponent};
 use routes::{Route, ToolsRoute};
+use switch::switch;
+use timer::Timer;
 
 #[derive(Properties, PartialEq, Clone)]
 pub struct AppProps {
@@ -49,7 +50,7 @@ impl Component for App {
     fn create(ctx: &Context<Self>) -> Self {
         let link = ctx.link().clone();
         let interval = Interval::new(1000, move || link.send_message(AppMsg::Tick));
-        
+
         Self {
             timers: Rc::new(RefCell::new(Vec::new())),
             _interval: interval,

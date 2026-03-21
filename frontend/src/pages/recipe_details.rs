@@ -1,6 +1,5 @@
-use std::collections::HashSet;
 use log::error;
-use wasm_bindgen::JsCast;
+use std::collections::HashSet;
 use web_sys::window;
 use yew::{classes, html, Component, Context, Html, MouseEvent, Properties};
 
@@ -90,7 +89,11 @@ impl Component for RecipeDetailsPage {
             Msg::RecipeLoaded(result) => {
                 match result {
                     Ok(recipe) => {
-                        self.target_yield = if recipe.yield_ > 0 { Some(recipe.yield_) } else { None };
+                        self.target_yield = if recipe.yield_ > 0 {
+                            Some(recipe.yield_)
+                        } else {
+                            None
+                        };
                         self.checked_steps = load_checked_steps(recipe.id);
                         self.recipe = Some(recipe);
                     }
@@ -156,7 +159,9 @@ impl Component for RecipeDetailsPage {
         };
 
         let image = if let Some(recipe) = &self.recipe {
-            recipe.images.first()
+            recipe
+                .images
+                .first()
                 .map(|i| format!("data:image/jpeg;base64,{}", i))
                 .unwrap_or_else(|| "/img/placeholder.jpg".to_string())
         } else {

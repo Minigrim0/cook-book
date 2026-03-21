@@ -1,11 +1,11 @@
 use diesel::prelude::*;
 use log::{info, warn};
 
-use crate::models::Cuisine;
 use crate::database::SharedDatabasePool;
+use crate::models::Cuisine;
 
 /// Returns the list of all cuisines
-pub fn load_cuisines(pool: &SharedDatabasePool) -> Result<Vec<Cuisine>, String> {
+pub fn load_cuisines(_pool: &SharedDatabasePool) -> Result<Vec<Cuisine>, String> {
     warn!("Load cuisine not implemented");
     Ok(Vec::new())
 }
