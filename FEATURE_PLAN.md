@@ -9,8 +9,10 @@
 | Multi-timer | ✅ Working (1 redundant interval) |
 | Job progress tracking | ✅ Working |
 | Ingredient list | ✅ Working |
-| Import recipes from folder | ✅ Working |
+| Import recipes from folder (local JSON) | ✅ Working |
 | "By ingredient" search | ❌ Route exists, shows wrong page |
+| Import recipe from URL | ❌ `web_parser.rs` is empty |
+| Ingredient NLP parsing | ⚠️ Single regex, breaks on many real inputs |
 | Admin CRUD | ❌ All pages are stubs |
 | Serving scaling | ❌ Not implemented |
 | Unit conversion | ❌ Not implemented |
@@ -194,40 +196,159 @@ Ingredients    [ ○ / ● Metric ]
 
 ---
 
-## Phase D — Polish
+## Phase D — Recipe Import from URL + NLP Parser
+
+This fills in `web_parser.rs` (currently empty) and replaces the brittle single-regex ingredient parser in `natural.rs`.
+
+### New crates required
+
+Added via `cargo add` in `src-tauri/`:
+```sh
+cargo add reqwest --features rustls-tls,json
+cargo add scraper
+```
+
+`reqwest` provides async HTTP. `scraper` provides CSS-selector-based HTML parsing (no heavy HTML5 parser needed). Both are standard, widely-used crates with no transitive bloat concerns.
+
+### D1 · `web_parser.rs` — URL importer
+
+**Flow:**
+1. `reqwest::get(url)` → raw HTML string
+2. Parse with `scraper::Html`
+3. Select all `<script type="application/ld+json">` elements
+4. `serde_json::from_str` each; find node where `@type == "Recipe"` (or inside a `@graph` array)
+5. Hand the JSON value to the existing `json_parser.rs` logic — no duplication
+
+**Fallback chain** when no JSON-LD found:
+1. Look for Microdata `itemtype="http://schema.org/Recipe"` via CSS selectors
+2. Return an error explaining the site is not supported — the user can still import via local JSON
+
+**New Tauri command** `import_from_url(url: String) -> Result<JobId, String>`:
+- Spawns an async task in the existing thread pool
+- Returns a `JobId` immediately; frontend polls `get_job_status` (already implemented) for progress
+- On success the recipe is persisted to the DB exactly like a folder import
+
+**New glue + service entry** in frontend for the new command.
+
+**New UI entry point** — a URL import button/modal. Two options for placement:
+- Option A: inside the existing "Load path" flow (an extra tab: "From folder" / "From URL")
+- Option B: a separate button in the sidebar or tools menu
+
+### D2 · `natural.rs` — Improved ingredient NLP
+
+Replace the single monolithic regex with a pipeline of small, composable functions. No new crates needed — pure Rust string manipulation.
+
+**Current regex (single shot, fails on):**
+- Compound units: "2 cups plus 1 tbsp"
+- Parentheticals: "1 can (400g) tomatoes"
+- Descriptors before quantity: "a large handful of spinach"
+- Unitless: "3 cloves garlic", "2 eggs"
+- Ranges: "1-2 tbsp" (partially handled, brittle)
+
+**New pipeline** (`parse_ingredient(s: &str) -> ParsedIngredient`):
+
+```
+Step 1 · Unicode normalise
+  Replace fraction chars: ½→0.5, ¼→0.25, ¾→0.75, ⅓→0.333, ⅔→0.667
+  Trim, collapse whitespace
+
+Step 2 · Strip parentheticals
+  Remove (...) content, store in `details` field
+
+Step 3 · Amount extraction
+  Match leading number patterns: integer, decimal, fraction (1/2), range (1-2 → take midpoint or lower bound)
+  "a" / "an" → 1.0
+  "a couple" → 2.0
+  "a few" → 3.0
+  "to taste" / "as needed" → amount = 0.0, set a flag
+
+Step 4 · Unit classification
+  Fuzzy match next token against expanded synonym table:
+  cups/cup/c/c. → "cup"
+  tablespoon/tablespoons/tbsp/tbs/T → "tablespoon"
+  teaspoon/teaspoons/tsp/ts/t → "teaspoon"
+  ounce/ounces/oz/oz. → "oz"
+  pound/pounds/lb/lbs → "lb"
+  gram/grams/g → "g"
+  kilogram/kilograms/kg → "kg"
+  milliliter/milliliters/ml/mL → "ml"
+  liter/liters/l/L → "l"
+  fluid ounce/fl oz/fl. oz. → "fl oz"
+  pinch/pinches → "pinch"
+  dash/dashes → "dash"
+  clove/cloves → "clove"
+  slice/slices → "slice"
+  can/cans → "can"
+  package/packages/pkg → "pkg"
+  bunch/bunches → "bunch"
+  handful → "handful"
+  sprig/sprigs → "sprig"
+  stick/sticks → "stick"
+  If no unit match: unit = "" (unitless ingredient)
+
+Step 5 · Qualifier strip
+  Remove leading qualifiers from remainder: fresh, frozen, dried, chopped,
+  diced, minced, sliced, grated, peeled, cooked, raw, large, small, medium
+  Store stripped qualifiers in `details` (append to any parenthetical content)
+
+Step 6 · Ingredient name
+  Remainder after steps 3-5 is the ingredient name
+  Trim punctuation
+```
+
+**New `ParsedIngredient` struct** (internal to parser, not persisted):
+```rust
+struct ParsedIngredient {
+    amount: f32,
+    unit: String,
+    name: String,
+    details: Option<String>,
+    to_taste: bool,
+}
+```
+
+**Backwards compatibility:** the pipeline returns the same fields that `RecipeIngredient` stores (`amount`, `unit_id` resolved via DB lookup, `ingredient_id`, `details`). No DB migration needed.
+
+**Unit resolution:** after parsing, look up the normalised unit name in the `unit` table. If not found, insert it (existing behaviour preserved).
+
+---
+
+## Phase E — Polish
 
 These are small but make the app feel finished.
 
 | Item | File | Change |
 |---|---|---|
-| D1: Footer version | `footer.rs:11` | Read from `env!("CARGO_PKG_VERSION")` injected at build time, or hard-code the actual version |
-| D2: Placeholder recipe description | `recipes_list.rs:185` | Remove `"'s description"` suffix; show author name or category if available, else nothing |
-| D3: Sidebar "quit" button | `sidebar.rs` | Call `tauri::process::exit` via a new `quit_app` command |
-| D4: Sidebar "backup database" | `sidebar.rs` | Wire to a new `export_database(path)` command that copies the SQLite file via `std::fs::copy` |
-| D5: Converters page | `switch.rs` | Route to a standalone unit converter page (amount + unit → metric output), reuses `units.rs` from C2 |
+| E1: Footer version | `footer.rs:11` | Hard-code actual version or inject via `env!("CARGO_PKG_VERSION")` |
+| E2: Placeholder recipe description | `recipes_list.rs:185` | Remove `"'s description"` suffix; show author/category if available, else nothing |
+| E3: Sidebar "quit" button | `sidebar.rs` | Call `tauri::process::exit` via a new `quit_app` command |
+| E4: Sidebar "backup database" | `sidebar.rs` | Wire to a new `export_database(path)` command that copies the SQLite file via `std::fs::copy` |
+| E5: Converters page | `switch.rs` | Route to a standalone unit converter page (reuses `units.rs` from C2) |
 
-D3 and D4 require small new backend commands. D5 reuses the unit conversion logic from C2 — no duplication.
+E3 and E4 require small new backend commands. E5 reuses the unit conversion logic from C2 — no duplication.
 
 ---
 
 ## Implementation Order
 
 ```
-A (bugs)  →  B (ingredient search)  →  C (recipe detail features)  →  D (polish)
+A (bugs)  →  B (ingredient search)  →  C (recipe detail features)  →  D (URL import + NLP)  →  E (polish)
 ```
 
-C1/C2/C3 are independent of each other and can be done in any sub-order.
-D5 (converters page) depends on C2 (units.rs must exist first).
-D3/D4 are independent.
+- C1/C2/C3 are independent of each other within Phase C
+- D1 (URL import) and D2 (NLP) are independent of each other within Phase D
+- E5 (converters page) depends on C2 (`units.rs` must exist first)
+- E3/E4 are independent of everything
 
 ### Estimated scope per phase
 
-| Phase | Files changed | New files | Backend changes |
-|---|---|---|---|
-| A | 2 | 0 | none |
-| B | 5 | 2 | 1 new command + SQL |
-| C | 2 | 1 | none |
-| D | 4 | 1 | 2 small commands |
+| Phase | Files changed | New files | New crates | Backend changes |
+|---|---|---|---|---|
+| A | 2 | 0 | none | none |
+| B | 5 | 2 | none | 1 new command + SQL |
+| C | 2 | 1 | none (web-sys feature flag only) | none |
+| D | 3 | 1 | `reqwest`, `scraper` (src-tauri only) | 1 new command + parser rewrite |
+| E | 4 | 0 | none | 2 small commands |
 
 ---
 
@@ -236,4 +357,4 @@ D3/D4 are independent.
 - Admin CRUD pages (create/edit/delete recipes, ingredients, units) — large effort, lower priority
 - "Create recipe" tool — requires a form matching the full schema
 - Duplicate finder — requires a fuzzy-match query across recipe names/ingredients
-- Tauri 2 / Android migration — planned in UPGRADE_PLAN.md, after features are complete
+- Tauri 2 / Android migration — planned in UPGRADE_PLAN.md, after all features are complete
