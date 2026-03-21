@@ -182,7 +182,6 @@ impl Component for RecipesPage {
                                                 <Link<RecipeRoute> classes={classes!("h5", "card-title", "link")} to={RecipeRoute::RecipeDetails { id: r.id }}>
                                                     {&r.name}
                                                 </Link<RecipeRoute>>
-                                                <p class={classes!("card-text")}>{&r.name}{"'s description"}</p>
                                             </div>
                                         </div>
                                     </div>

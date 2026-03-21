@@ -8,7 +8,7 @@ pub fn FooterComponent() -> Html {
                 <a href="/" class="mb-3 me-2 mb-md-0 text-muted text-decoration-none lh-1">
                     <i class="bi bi-book"></i>
                 </a>
-                <span class="text-muted">{"Version XXXX"}</span>
+                <span class="text-muted">{"Version "}{env!("CARGO_PKG_VERSION")}</span>
             </div>
 
             <ul class="nav col-md-4 justify-content-end list-unstyled d-flex">

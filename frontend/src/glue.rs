@@ -35,4 +35,16 @@ extern "C" {
 
     #[wasm_bindgen(js_name = get_recipe_image, catch)]
     pub async fn get_recipe_image(recipe_id: i32) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(js_name = import_from_url, catch)]
+    pub async fn import_from_url(url: String) -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(js_name = quit_app, catch)]
+    pub async fn quit_app() -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(js_name = backup_database, catch)]
+    pub async fn backup_database() -> Result<JsValue, JsValue>;
+
+    #[wasm_bindgen(js_name = find_recipes_by_ingredients, catch)]
+    pub async fn find_recipes_by_ingredients(ingredient_ids: JsValue) -> Result<JsValue, JsValue>;
 }

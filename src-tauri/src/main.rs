@@ -44,11 +44,15 @@ fn main() -> Result<(), Box<dyn Error>> {
         })
         .invoke_handler(tauri::generate_handler![
             commands::load_path,
+            commands::import_from_url,
             commands::recipe_meta,
             commands::filter_recipes,
             commands::load_recipe,
+            commands::find_recipes_by_ingredients,
             commands::filter_ingredients,
             commands::reset_database,
+            commands::quit_app,
+            commands::backup_database,
             commands::get_job_status,
             commands::get_recipe_image,
         ])

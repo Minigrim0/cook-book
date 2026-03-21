@@ -26,7 +26,7 @@ impl Component for TimerPage {
 
     fn create(ctx: &Context<Self>) -> Self {
         let link = ctx.link().clone();
-        let interval = Interval::new(500, move || link.send_message(TimerPageMessage::Tick));
+        let interval = Interval::new(1000, move || link.send_message(TimerPageMessage::Tick));
         Self {
             _interval: Some(interval),
         }

@@ -57,6 +57,17 @@ pub struct JobWithLogs {
 }
 
 
+/// A recipe returned by the "what can I make?" search, with match counts.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct RecipeMatch {
+    pub id: i32,
+    pub name: String,
+    /// How many of the requested ingredients this recipe uses.
+    pub have_count: i32,
+    /// Total number of distinct ingredients in this recipe.
+    pub total_count: i32,
+}
+
 /// The type of the shared data for the ingredients
 /// This is a tuple of the ingredients (paginated), the total number of ingredients and the number of pages
 /// corresponding to the query

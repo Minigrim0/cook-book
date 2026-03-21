@@ -1,14 +1,17 @@
 use log::{info, warn};
-use yew::{classes, html, Component, Context, Html};
+use wasm_bindgen::JsCast;
+use web_sys::{EventTarget, HtmlInputElement};
+use yew::{classes, html, Component, Context, Html, InputEvent};
 use gloo_timers::callback::Interval;
 use models::JobWithLogs;
 
-use crate::glue::{recipe_load_path, get_job_status};
+use crate::glue::{import_from_url, recipe_load_path, get_job_status};
 
 pub enum Msg {
     FolderSelect,
-    FileSelect,
-    UrlEntered,
+    UrlChanged(InputEvent),
+    UrlImport,
+    UrlImportDone(Result<String, String>),
     AddJobId(i32),
     UpdateJobs,
     SetJobs(Vec<JobWithLogs>),
@@ -17,6 +20,8 @@ pub enum Msg {
 pub struct LoaderPage {
     job_ids: Vec<i32>,
     jobs: Vec<JobWithLogs>,
+    url_input: String,
+    url_status: Option<Result<String, String>>,
     _interval: Interval,
 }
 
@@ -27,9 +32,11 @@ impl Component for LoaderPage {
     fn create(ctx: &Context<Self>) -> Self {
         let link = ctx.link().clone();
         let interval = Interval::new(500, move || link.send_message(Msg::UpdateJobs));
-        Self { 
+        Self {
             job_ids: Vec::new(),
             jobs: Vec::new(),
+            url_input: String::new(),
+            url_status: None,
             _interval: interval,
         }
     }
@@ -42,30 +49,57 @@ impl Component for LoaderPage {
                     match recipe_load_path().await {
                         Ok(response) => {
                             let id: i32 = match serde_wasm_bindgen::from_value(response)
-                                .map_err(|e| format!("Conversion error: {}", e.to_string())) {
+                                .map_err(|e| format!("Conversion error: {}", e))
+                            {
                                 Ok(id) => id,
                                 Err(e) => {
                                     warn!("Error loading recipe: {}", e);
-                                    return Msg::AddJobId(-1); // Use a sentinel value for error
+                                    return Msg::AddJobId(-1);
                                 }
                             };
                             Msg::AddJobId(id)
                         }
                         Err(err) => {
                             warn!("{:?}", err);
-                            Msg::AddJobId(-1) // Use a sentinel value for error
+                            Msg::AddJobId(-1)
                         }
                     }
                 });
                 false
             }
-            Msg::FileSelect => {
-                info!("Loading from a file");
-                false
+            Msg::UrlChanged(e) => {
+                let target: Option<EventTarget> = e.target();
+                if let Some(input) = target.and_then(|t| t.dyn_into::<HtmlInputElement>().ok()) {
+                    self.url_input = input.value();
+                }
+                self.url_status = None;
+                true
             }
-            Msg::UrlEntered => {
-                info!("Loading from a url");
-                false
+            Msg::UrlImport => {
+                let url = self.url_input.trim().to_string();
+                if url.is_empty() {
+                    return false;
+                }
+                self.url_status = None;
+                ctx.link().send_future(async move {
+                    match import_from_url(url).await {
+                        Ok(v) => {
+                            let name: String = serde_wasm_bindgen::from_value(v)
+                                .unwrap_or_else(|_| "Recipe".to_string());
+                            Msg::UrlImportDone(Ok(name))
+                        }
+                        Err(e) => {
+                            let msg: String = serde_wasm_bindgen::from_value(e)
+                                .unwrap_or_else(|_| "Unknown error".to_string());
+                            Msg::UrlImportDone(Err(msg))
+                        }
+                    }
+                });
+                true
+            }
+            Msg::UrlImportDone(result) => {
+                self.url_status = Some(result);
+                true
             }
             Msg::AddJobId(id) => {
                 if id != -1 {
@@ -98,54 +132,87 @@ impl Component for LoaderPage {
 
     fn view(&self, ctx: &Context<Self>) -> Html {
         let on_folder_select = ctx.link().callback(|_| Msg::FolderSelect);
-        let on_file_select = ctx.link().callback(|_| Msg::FileSelect);
-        let on_url_entered = ctx.link().callback(|_| Msg::UrlEntered);
+        let on_url_change = ctx.link().callback(Msg::UrlChanged);
+        let on_url_import = ctx.link().callback(|_| Msg::UrlImport);
 
         html! {
-            <div class={classes!("position-absolute", "top-50", "start-50", "translate-middle", "w-75")}>
-                <h3 class={classes!("w-100", "text-center")}>{"Loader"}</h3>
-                <div class={classes!("w-100", "text-center")}>
-                    <small class={classes!("text-muted")}>{"Use this tool to load recipes in"}</small>
-                </div>
-                <div class={classes!("row", "col-12", "p-2")}>
-                    <p class={classes!("col-10")}>{"Load from a folder: "}</p>
-                    <button class={classes!("col")} onclick={on_folder_select}>{"select folder"}</button>
-                </div>
-                <div class={classes!("row", "col-12", "p-2")}>
-                    <p class={classes!("col-10")}>{"Load from a json file: "}</p>
-                    <button class={classes!("col")} onclick={on_file_select}>{"select file"}</button>
-                </div>
-                <div class={classes!("row", "col-12", "p-2")}>
-                    <p class={classes!("col-5")}>{"Load from a url: "}</p>
-                    <input  class={classes!("col-5")} placeholder="Enter url here" />
-                    <button class={classes!("col")} onclick={on_url_entered}>{"load"}</button>
-                </div>
-                <div class={classes!("row", "col-12", "p-2")}>
-                    <h4>{"Current Jobs:"}</h4>
-                    {for self.jobs.iter().map(|job| {
-                        let last_log = job.logs.last();
+            <div class={classes!("p-4")}>
+                <h3>{"Load Recipes"}</h3>
+                <p class="text-muted">{"Import recipes from a folder or a URL."}</p>
 
-                        html! {
-                            <div class={classes!("row", "col-12", "p-2")}>
-                                <p class={classes!("col-3")}>{"Job ID: "}{job.job.id}</p>
-                                <p class={classes!("col-3")}>{"Status: "}{&job.job.status}</p>
-                                <div class={classes!("col-6", "progress")}>
-                                    <div class={classes!("progress-bar")} role="progressbar" 
-                                        style={format!("width: {}%", job.job.progress * 100.0)} 
-                                        aria-valuenow={job.job.progress.to_string()} aria-valuemin="0" aria-valuemax="100">
-                                        {format!("{:.0}%", job.job.progress * 100.0)}
+                // Folder import
+                <div class="mb-4">
+                    <h5>{"From folder"}</h5>
+                    <p class="text-muted small">{"Select a folder containing recipe.json files."}</p>
+                    <button class="btn btn-primary" onclick={on_folder_select}>
+                        <i class="bi bi-folder2-open me-2"></i>{"Select folder"}
+                    </button>
+                </div>
+
+                // URL import
+                <div class="mb-4">
+                    <h5>{"From URL"}</h5>
+                    <p class="text-muted small">
+                        {"Paste a recipe URL. The page must include JSON-LD Schema.org Recipe markup \
+                        (supported by most food blogs)."}
+                    </p>
+                    <div class="input-group" style="max-width: 600px;">
+                        <input
+                            type="url"
+                            class="form-control"
+                            placeholder="https://example.com/chocolate-cake"
+                            value={self.url_input.clone()}
+                            oninput={on_url_change}
+                        />
+                        <button
+                            class="btn btn-primary"
+                            onclick={on_url_import}
+                            disabled={self.url_input.trim().is_empty()}
+                        >
+                            {"Import"}
+                        </button>
+                    </div>
+                    if let Some(status) = &self.url_status {
+                        <div class={classes!("mt-2", "alert", if status.is_ok() { "alert-success" } else { "alert-danger" })}>
+                            {match status {
+                                Ok(name) => format!("Imported: \"{}\"", name),
+                                Err(e) => format!("Error: {}", e),
+                            }}
+                        </div>
+                    }
+                </div>
+
+                // Active jobs
+                if !self.job_ids.is_empty() {
+                    <div>
+                        <h5>{"Active Jobs"}</h5>
+                        {for self.jobs.iter().map(|job| {
+                            let last_log = job.logs.last();
+                            html! {
+                                <div class="card mb-2" style="max-width: 600px;">
+                                    <div class="card-body">
+                                        <div class="d-flex justify-content-between">
+                                            <span>{"Job #"}{job.job.id}</span>
+                                            <span class="badge bg-secondary">{&job.job.status}</span>
+                                        </div>
+                                        <div class="progress mt-2">
+                                            <div
+                                                class="progress-bar"
+                                                role="progressbar"
+                                                style={format!("width: {}%", job.job.progress * 100.0)}
+                                            >
+                                                {format!("{:.0}%", job.job.progress * 100.0)}
+                                            </div>
+                                        </div>
+                                        if let Some(log) = last_log {
+                                            <small class="text-muted mt-1 d-block">{&log.log_entry}</small>
+                                        }
                                     </div>
                                 </div>
-                                if let Some(log) = last_log {
-                                    <div class={classes!("row", "col-12", "p-2")}>
-                                        <p class={classes!("col-2")}>{&log.created_at.to_string()}</p>
-                                        <p class={classes!("col-10")}>{&log.log_entry}</p>
-                                    </div>
-                                }
-                            </div>
-                        }
-                    })}
-                </div>
+                            }
+                        })}
+                    </div>
+                }
             </div>
         }
     }

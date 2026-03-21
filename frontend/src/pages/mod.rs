@@ -1,5 +1,7 @@
 mod admin;
+mod converters;
 mod default;
+mod from_ingredients;
 mod ingredients_list;
 mod loader;
 mod recipe_details;
@@ -7,7 +9,9 @@ mod recipes_list;
 mod services;
 mod timer;
 
+pub use converters::ConvertersPage;
 pub use default::DefaultPage;
+pub use from_ingredients::FromIngredientsPage;
 pub use ingredients_list::IngredientsPage;
 pub use loader::LoaderPage;
 pub use recipe_details::RecipeDetailsPage;
